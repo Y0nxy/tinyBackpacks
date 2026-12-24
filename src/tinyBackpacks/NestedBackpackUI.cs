@@ -16,7 +16,7 @@ namespace tinyBackpacks
 	///  - The clone is parented next to the original wheel and forced to the top sibling.
 	///    It is scaled down (each nesting level is smaller than the UI one level above it)
 	///    and centred on its host cell. The clone's item elements are laid out along a
-	///    quarter-circle arc (90 degrees) that curves around the host cell into the screen
+	///    wide arc (135 degrees) that curves around the host cell into the screen
 	///    corner that cell sits in — a top-right cell gets its elements in the top-right
 	///    quarter of the circle around it, and so on for every corner. Only the icons are
 	///    raycast targets, so an inner element is selected only when actually hovered.
@@ -39,16 +39,18 @@ namespace tinyBackpacks
 	{
 		// Each nesting level shrinks the nested UI by this factor relative to the UI one
 		// level above it, so every level is strictly smaller than the previous (and the
-		// first nested level is smaller than the main backpack wheel). Half of the
-		// previous 0.55 value, per player request.
-		private const float LevelShrink = 0.275f;
-		private const float MinScale = 0.10f;
+		// first nested level is smaller than the main backpack wheel). Reduced twice
+		// (0.55 -> 0.275 -> 0.15) per player requests to keep shrinking the nested UI.
+		private const float LevelShrink = 0.15f;
+		private const float MinScale = 0.06f;
 
-		// The nested UI's elements are laid out along a quarter-circle arc (90 degrees)
+		// The nested UI's elements are laid out along a wide arc (135 degrees)
 		// centred on the direction of the host cell from its wheel's centre — i.e. the
 		// elements fan out toward the screen corner the nested backpack's cell sits in
-		// (a top-right cell gets its elements in the top-right, and so on).
-		private const float ArcSpanDegrees = 90f;
+		// (a top-right cell gets its elements in the top-right, and so on). The span is
+		// wider than a quarter circle so the elements stay clearly separated and easy
+		// to hover individually at the small nested scale.
+		private const float ArcSpanDegrees = 135f;
 
 		// How many levels of nested backpacks to render simultaneously. A backpack nested
 		// inside another backpack (recursively) gets its own clone wheel, up to this depth.
@@ -278,27 +280,47 @@ namespace tinyBackpacks
 			// until the cursor moves far away. Keep only each slice's icon as a raycast
 			// target, so an inner element is selected only when the cursor is really
 			// over it.
+			// Slot data for the nested backpack, used to tell empty slots from filled
+			// ones when fixing their stale icons below.
+			BackpackData? innerData = innerRef.GetData();
+			ItemSlot[]? innerSlots = innerData != null ? innerData.itemSlots : null;
 			if (cloneSlices != null)
 			{
 				foreach (Graphic graphic in cloneObj.GetComponentsInChildren<Graphic>(true))
 				{
 					graphic.raycastTarget = false;
 				}
-				foreach (BackpackWheelSlice slice in cloneSlices)
+				for (int s = 0; s < cloneSlices.Length; s++)
 				{
-					if (slice != null && slice.image != null)
+					BackpackWheelSlice? slice = cloneSlices[s];
+					if (slice == null || slice.image == null)
 					{
-						slice.image.raycastTarget = true;
-						// Empty slots have their icon image DISABLED by SetItemIcon(null).
-						// With every other graphic non-raycast, such a slice had no raycast
-						// target at all and could never be hovered — which made stashing
-						// into the nested backpack impossible (only taking worked, because
-						// filled slots keep a live icon). Re-enable the invisible,
-						// texture-less image so the empty slot's icon area still captures
-						// the pointer and the game's native stash path can run.
-						if (!slice.image.enabled)
+						continue;
+					}
+					slice.image.raycastTarget = true;
+					// Empty slots have their icon image DISABLED by SetItemIcon(null).
+					// With every other graphic non-raycast, such a slice had no raycast
+					// target at all and could never be hovered — which made stashing
+					// into the nested backpack impossible (only taking worked, because
+					// filled slots keep a live icon). Re-enable the image so the empty
+					// slot's icon area still captures the pointer and the game's native
+					// stash path can run — but clear its texture first: for an Item-type
+					// reference, SharedInit stamps the backpack prefab's icon onto every
+					// slice, and SetItemIcon(null) only disables the image without
+					// clearing the texture, so the stale image would show a ghost
+					// backpack icon in every empty slot. With a null texture the image
+					// renders nothing while its rect still captures the pointer.
+					if (!slice.image.enabled)
+					{
+						slice.image.enabled = true;
+						int slotIndex = s - 1; // slices[0] is the hidden pickup slice
+						if (slotIndex >= 0 && innerSlots != null && slotIndex < innerSlots.Length)
 						{
-							slice.image.enabled = true;
+							ItemSlot? slot = innerSlots[slotIndex];
+							if (slot == null || slot.IsEmpty())
+							{
+								slice.image.texture = null;
+							}
 						}
 					}
 				}
@@ -342,7 +364,22 @@ namespace tinyBackpacks
 				: null;
 			RectTransform? hostSliceRt = hostSlice != null ? hostSlice.transform as RectTransform : null;
 
-			Vector3 hostCentre = hostRt.position;
+			// The arc's fan direction is anchored to the ROOT wheel's centre (the main
+			// backpack wheel), not the immediate host's centre: a deeper clone's arc
+			// must expand outward toward the screen corner/edge, never fold back
+			// inward over the slot it is hosted in. For a depth-1 clone the root wheel
+			// IS the host wheel, so its behaviour is unchanged.
+			RectTransform? centreRt = hostRt;
+			BackpackWheel? rootWheel = GUIManager.instance != null ? GUIManager.instance.backpackWheel : null;
+			if (rootWheel != null)
+			{
+				RectTransform? rootRt = rootWheel.transform as RectTransform;
+				if (rootRt != null)
+				{
+					centreRt = rootRt;
+				}
+			}
+			Vector3 hostCentre = centreRt.position;
 			Vector3 cellPos = hostIconRt != null
 				? hostIconRt.position
 				: hostSliceRt != null ? hostSliceRt.position : hostCentre;
@@ -373,9 +410,9 @@ namespace tinyBackpacks
 			cloneRt.position = cellPos;
 			cloneRt.localScale = Vector3.one * scale;
 
-			// Lay the clone's item elements out along a quarter-circle arc that curves
-			// around the host cell into the corner: N elements spread evenly across
-			// ArcSpanDegrees (90) centred on cornerAngle. Each element's whole slice is
+			// Lay the clone's item elements out along a wide arc that curves around the
+			// host cell into the corner: N elements spread evenly across
+			// ArcSpanDegrees (135) centred on cornerAngle. Each element's whole slice is
 			// rotated instead of moving just its icon: a slice's icon is clipped by that
 			// slice's wedge-shaped mask, so rotating the slice carries the wedge and the
 			// icon together and the icon stays visible at its new angle. The icon is then
