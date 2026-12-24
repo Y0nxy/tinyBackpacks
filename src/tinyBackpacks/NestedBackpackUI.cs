@@ -39,8 +39,9 @@ namespace tinyBackpacks
 	{
 		// Each nesting level shrinks the nested UI by this factor relative to the UI one
 		// level above it, so every level is strictly smaller than the previous (and the
-		// first nested level is smaller than the main backpack wheel).
-		private const float LevelShrink = 0.55f;
+		// first nested level is smaller than the main backpack wheel). Half of the
+		// previous 0.55 value, per player request.
+		private const float LevelShrink = 0.275f;
 		private const float MinScale = 0.10f;
 
 		// The nested UI's elements are laid out along a quarter-circle arc (90 degrees)
@@ -251,6 +252,15 @@ namespace tinyBackpacks
 			// InitWheel rewires the clone's own slices to the clone and activates the wheel.
 			cloneWheel.InitWheel(innerRef, safeSlotCount, backpackType);
 
+			// InitWheel mirrors the player's held item into the clone's centre
+			// (currentlyHeldItem) whenever they are holding something. The main wheel
+			// already shows the held item in its own centre, so the clone showing it too
+			// just duplicated the icon over the nested backpack's cell — hide it.
+			if (cloneWheel.currentlyHeldItem != null)
+			{
+				cloneWheel.currentlyHeldItem.enabled = false;
+			}
+
 			// Drop the nested backpack's own "pick up / wear" slice (slices[0], the
 			// InitPickupBackpack one). Picking the nested backpack up is handled by clicking
 			// the backpack element in the parent wheel (covered by another mod), so the
@@ -279,6 +289,17 @@ namespace tinyBackpacks
 					if (slice != null && slice.image != null)
 					{
 						slice.image.raycastTarget = true;
+						// Empty slots have their icon image DISABLED by SetItemIcon(null).
+						// With every other graphic non-raycast, such a slice had no raycast
+						// target at all and could never be hovered — which made stashing
+						// into the nested backpack impossible (only taking worked, because
+						// filled slots keep a live icon). Re-enable the invisible,
+						// texture-less image so the empty slot's icon area still captures
+						// the pointer and the game's native stash path can run.
+						if (!slice.image.enabled)
+						{
+							slice.image.enabled = true;
+						}
 					}
 				}
 			}
