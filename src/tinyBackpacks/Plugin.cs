@@ -1,5 +1,6 @@
 using BepInEx;
 using BepInEx.Logging;
+using UnityEngine;
 
 namespace tinyBackpacks
 {
@@ -11,6 +12,10 @@ namespace tinyBackpacks
         private void Awake()
         {
             Log = Logger;
+
+            GameObject runner = new GameObject("TinyBackpacks");
+            Object.DontDestroyOnLoad(runner);
+            runner.AddComponent<NestedBackpackUI>();
 
             Log.LogInfo($"Plugin {Name} is loaded!");
         }

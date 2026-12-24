@@ -63,6 +63,22 @@
     <Copy SourceFiles="@(ModFile)" DestinationFolder="$(_TargetDir)%(Destination)" />
   </Target>
 
+  <!-- Deploy the mod into the Gale profile's plugins directory, inside a subfolder
+       named after the mod (e.g. .../plugins/tinyBackpacks/). The folder is created
+       if it does not exist yet. -->
+  <Target Name="DeployFilesGale" AfterTargets="Build" Condition="'$(DeployGaleModFiles)' == 'true' And '$(GaleBepInExDir)' != ''">
+    <PropertyGroup>
+      <_GaleTargetDir>$([MSBuild]::NormalizeDirectory($(GaleBepInExDir)))</_GaleTargetDir>
+      <_GaleModDir>$(_GaleTargetDir)plugins\$(AssemblyName)\</_GaleModDir>
+    </PropertyGroup>
+    <MakeDir Directories="$(_GaleModDir)" />
+    <Message
+      Text="Deploy → Gale: $(_GaleModDir)"
+      Importance="High"
+    />
+    <Copy SourceFiles="@(ModFile)" DestinationFolder="$(_GaleModDir)" SkipUnchangedFiles="true" />
+  </Target>
+
   <Target Name="MapModFilesForThunderPipe" AfterTargets="Build" BeforeTargets="ThunderPipePack">
     <ItemGroup>
       <ThunderstoreFile Include="@(ModFile)" />
