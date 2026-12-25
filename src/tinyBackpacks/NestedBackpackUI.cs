@@ -39,11 +39,14 @@ namespace tinyBackpacks
 	public class NestedBackpackUI : MonoBehaviour
 	{
 		// Each nesting level shrinks the nested UI by this factor relative to the UI one
-		// level above it, so every level is strictly smaller than the previous (and the
-		// first nested level is smaller than the main backpack wheel). Reduced repeatedly
-		// (0.55 -> 0.275 -> 0.15 -> 0.10) per player requests to keep shrinking.
+		// level above it, so the first nested level is smaller than the main backpack
+		// wheel. Shrink history: 0.55 -> 0.275 -> 0.15 -> 0.10. MinScale is the floor
+		// for deeper levels: a backpack nested inside a backpack (two levels down and
+		// beyond) would otherwise shrink to 0.01 and become unreadable, so those are
+		// held at this size instead — the player asked for backpacks-in-backpacks to be
+		// bigger.
 		private const float LevelShrink = 0.10f;
-		private const float MinScale = 0.04f;
+		private const float MinScale = 0.10f;
 
 		// The nested UI's elements are laid out along a wide arc (135 degrees)
 		// centred on the direction of the host cell from its wheel's centre — i.e. the
@@ -287,10 +290,6 @@ namespace tinyBackpacks
 			// until the cursor moves far away. Keep only each slice's icon as a raycast
 			// target, so an inner element is selected only when the cursor is really
 			// over it.
-			// Slot data for the nested backpack, used to tell empty slots from filled
-			// ones when fixing their stale icons below.
-			BackpackData? innerData = innerRef.GetData();
-			ItemSlot[]? innerSlots = innerData != null ? innerData.itemSlots : null;
 			if (cloneSlices != null)
 			{
 				foreach (Graphic graphic in cloneObj.GetComponentsInChildren<Graphic>(true))
@@ -305,33 +304,12 @@ namespace tinyBackpacks
 						continue;
 					}
 					slice.image.raycastTarget = true;
-					// Empty slots have their icon image DISABLED by SetItemIcon(null).
-					// With every other graphic non-raycast, such a slice had no raycast
-					// target at all and could never be hovered — which made stashing
-					// into the nested backpack impossible (only taking worked, because
-					// filled slots keep a live icon). Re-enable the image so the empty
-					// slot's icon area still captures the pointer and the game's native
-					// stash path can run — but make it invisible first: for an Item-type
-					// reference, SharedInit stamps the backpack prefab's icon onto every
-					// slice and SetItemIcon(null) only disables the image without
-					// clearing the texture (a ghost backpack icon showed through). A
-					// null texture alone renders as a WHITE quad, so also set the colour
-					// to fully transparent: the image then draws nothing while its rect
-					// still captures the pointer (raycast ignores alpha by default).
-					if (!slice.image.enabled)
-					{
-						slice.image.enabled = true;
-						int slotIndex = s - 1; // slices[0] is the hidden pickup slice
-						if (slotIndex >= 0 && innerSlots != null && slotIndex < innerSlots.Length)
-						{
-							ItemSlot? slot = innerSlots[slotIndex];
-							if (slot == null || slot.IsEmpty())
-							{
-								slice.image.texture = null;
-								slice.image.color = Color.clear;
-							}
-						}
-					}
+					// Empty slots are left entirely to the vanilla game: SetItemIcon(null)
+					// already disables the icon image when there is no item, so nothing is
+					// drawn and no square shows. (Earlier attempts to keep empty slots
+					// hoverable for stashing — re-enabling the image with a null texture
+					// and a cleared colour — drew a solid white, then black square, because
+					// the game's UI material ignores vertex alpha.)
 				}
 			}
 
