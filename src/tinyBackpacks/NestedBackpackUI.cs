@@ -48,6 +48,25 @@ namespace tinyBackpacks
 		private const float LevelShrink = 0.10f;
 		private const float MinScale = 0.10f;
 
+		// Shared alpha-blending UI material used to make empty nested slots invisible
+		// while keeping their rect raycast-visible (the game's own UI material ignores
+		// vertex alpha, so a cleared colour alone still drew a solid square). Created
+		// lazily from "UI/Default", present in any build that uses Unity UI.
+		private static Material? s_clearUiMaterial;
+
+		private static Material? GetClearUiMaterial()
+		{
+			if (s_clearUiMaterial == null)
+			{
+				Shader? uiShader = Shader.Find("UI/Default");
+				if (uiShader != null)
+				{
+					s_clearUiMaterial = new Material(uiShader);
+				}
+			}
+			return s_clearUiMaterial;
+		}
+
 		// The nested UI's elements are laid out along a wide arc (135 degrees)
 		// centred on the direction of the host cell from its wheel's centre — i.e. the
 		// elements fan out toward the screen corner the nested backpack's cell sits in
@@ -304,12 +323,30 @@ namespace tinyBackpacks
 						continue;
 					}
 					slice.image.raycastTarget = true;
-					// Empty slots are left entirely to the vanilla game: SetItemIcon(null)
-					// already disables the icon image when there is no item, so nothing is
-					// drawn and no square shows. (Earlier attempts to keep empty slots
-					// hoverable for stashing — re-enabling the image with a null texture
-					// and a cleared colour — drew a solid white, then black square, because
-					// the game's UI material ignores vertex alpha.)
+					// An empty slot's icon image is DISABLED by SetItemIcon(null), which
+					// leaves it with no raycast target — so it could never be hovered and
+					// stashing into the nested backpack was impossible (only taking worked,
+					// since filled slots keep a live icon). Re-enable the image so the empty
+					// slot still captures the pointer and the game's native stash path can
+					// run, then make it draw NOTHING so it looks empty like vanilla: for an
+					// Item-type reference SharedInit stamps the backpack prefab's icon onto
+					// every slice and SetItemIcon(null) only disables the image without
+					// clearing the texture (a ghost icon showed through). Nulling the texture
+					// and clearing the colour alone still drew a solid square (white, then
+					// black) because the game's UI material ignores vertex alpha, so swap in
+					// a real alpha-blending material (UI/Default): with colour = clear the
+					// image renders nothing while its rect still captures the pointer.
+					if (!slice.image.enabled)
+					{
+						slice.image.enabled = true;
+						slice.image.texture = null;
+						slice.image.color = Color.clear;
+						Material? clearMat = GetClearUiMaterial();
+						if (clearMat != null)
+						{
+							slice.image.material = clearMat;
+						}
+					}
 				}
 			}
 
